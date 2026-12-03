@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle soft halo behind the open book -->
+    <path
+        android:fillAlpha="0.16"
+        android:fillColor="#FFFFFF"
+        android:pathData="M29,67.5C37,66 45.5,68 52,72.5L52,82C45,77.8 36.8,76 29,77.5Z" />
+    <path
+        android:fillAlpha="0.16"
+        android:fillColor="#FFFFFF"
+        android:pathData="M79,67.5C71,66 62.5,68 56,72.5L56,82C63,77.8 71.2,76 79,77.5Z" />
+
+    <!-- Open book cradle pages -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,68C36.5,66.5 45,68.5 52,73.5L52,81.5C45,77 36.5,75.5 28,77Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,68C71.5,66.5 63,68.5 56,73.5L56,81.5C63,77 71.5,75.5 80,77Z" />
+
+    <!-- Bold geometric "S" ribbon emblem -->
+    <path
+        android:pathData="M62,29L47,29C41,29 37,32.5 37,37C37,41.5 41,44 47,44.5L58,45.5C63.5,46 66.5,49 66.5,53.5C66.5,58 62,61 55.5,61L39,61"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.2" />
+
+    <!-- Top-right 4-point StudyVerse knowledge spark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M75.5,23L77.4,27.6L82,29.5L77.4,31.4L75.5,36L73.6,31.4L69,29.5L73.6,27.6Z" />
+</vector>

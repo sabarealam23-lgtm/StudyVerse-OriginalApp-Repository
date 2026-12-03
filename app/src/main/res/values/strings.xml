@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">StudyVerse</string>
+    <string name="app_tagline">Learn • Connect • Create • Grow</string>
+    <string name="camera_permission_rationale">StudyVerse uses your camera to scan textbook pages, handwritten notes, and exam questions for the AI Tutor.</string>
+    <string name="audio_permission_rationale">StudyVerse uses your microphone to transcribe voice questions into the AI Tutor composer.</string>
+    <string name="ai_integration_pending_title">AI Provider Integration Pending</string>
+    <string name="ai_integration_pending_body">No AI backend is connected yet. You can prepare questions, attach images or PDFs, and test voice/read-aloud controls, while live AI answers await backend setup.</string>
+</resources>

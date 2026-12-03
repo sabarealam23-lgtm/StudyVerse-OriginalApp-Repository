@@ -1,0 +1,37 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global deny by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // User profile avatars (max 5 MB, images only)
+    match /user_avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      request.auth.uid == userId &&
+                      request.resource.size <= 5 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    // Conversation media attachments (validated by type and size)
+    // Images <= 10 MB, Voice notes <= 10 MB, PDFs/Docs <= 15 MB, Videos <= 50 MB
+    match /conversation_media/{conversationId}/{senderUid}/{fileName} {
+      allow read: if isSignedIn() && conversationId.matches('.*' + request.auth.uid + '.*');
+      allow write: if isSignedIn() &&
+                      request.auth.uid == senderUid &&
+                      conversationId.matches('.*' + request.auth.uid + '.*') &&
+                      (
+                        (request.resource.contentType.matches('image/.*') && request.resource.size <= 10 * 1024 * 1024) ||
+                        (request.resource.contentType.matches('audio/.*') && request.resource.size <= 10 * 1024 * 1024) ||
+                        (request.resource.contentType == 'application/pdf' && request.resource.size <= 15 * 1024 * 1024) ||
+                        (request.resource.contentType.matches('video/.*') && request.resource.size <= 50 * 1024 * 1024)
+                      );
+    }
+  }
+}

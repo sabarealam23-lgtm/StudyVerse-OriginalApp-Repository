@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "PublicUserDirectory": {
+      "title": "PublicUserDirectory",
+      "description": "Searchable public learner profile without PII (no email or private settings).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "username": { "type": "string", "description": "Unique handle for learner search" },
+        "usernameLower": { "type": "string", "description": "Lowercase handle for case-insensitive search" },
+        "displayName": { "type": "string", "description": "Learner display name" },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "coverPhotoUrl": { "type": "string", "description": "Optional profile cover banner photo URL" },
+        "bio": { "type": "string", "description": "Optional short learner bio (max 150 characters)" },
+        "streakDays": { "type": "integer", "description": "Optional synced study streak days" },
+        "xpPoints": { "type": "integer", "description": "Optional synced learner XP points" },
+        "showOnlineStatus": { "type": "boolean", "description": "Whether online presence is visible" },
+        "showLastSeen": { "type": "boolean", "description": "Whether last-seen timestamp is visible" },
+        "isOnline": { "type": "boolean", "description": "Current presence flag when enabled" },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last activity" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["uid", "username", "usernameLower", "displayName", "showOnlineStatus", "showLastSeen", "isOnline", "createdAt", "updatedAt"]
+    },
+    "PrivateUserProfile": {
+      "title": "PrivateUserProfile",
+      "description": "Owner-only PII and privacy settings document (never stores passwords).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Account email address (owner-only PII)" },
+        "emailVerified": { "type": "boolean", "description": "Email verification status from Auth provider" },
+        "allowFriendRequests": { "type": "boolean", "description": "Whether incoming friend requests are permitted" },
+        "showOnlineStatus": { "type": "boolean", "description": "Privacy toggle for online indicator" },
+        "showLastSeen": { "type": "boolean", "description": "Privacy toggle for last-seen timestamp" },
+        "dailyGoalMinutes": { "type": "integer", "description": "Synced daily study goal minutes" },
+        "activeFocusCategoryId": { "type": "string", "description": "Optional pinned study category ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp" }
+      },
+      "required": ["uid", "email", "emailVerified", "allowFriendRequests", "showOnlineStatus", "showLastSeen", "dailyGoalMinutes", "createdAt", "updatedAt"]
+    },
+    "BlockedUserEntry": {
+      "title": "BlockedUserEntry",
+      "description": "Owner-only blocked user record.",
+      "type": "object",
+      "properties": {
+        "blockerUid": { "type": "string", "description": "UID of blocking user" },
+        "blockedUid": { "type": "string", "description": "UID of blocked user" },
+        "reason": { "type": "string", "description": "Optional reason" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Block creation timestamp" }
+      },
+      "required": ["blockerUid", "blockedUid", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "One-to-one friend request between authenticated users.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "Sender UID" },
+        "senderName": { "type": "string", "description": "Sender display name" },
+        "senderUsername": { "type": "string", "description": "Sender handle" },
+        "senderPhotoUrl": { "type": "string", "description": "Optional sender avatar URL" },
+        "receiverUid": { "type": "string", "description": "Receiver UID" },
+        "receiverName": { "type": "string", "description": "Receiver display name" },
+        "receiverUsername": { "type": "string", "description": "Receiver handle" },
+        "participantUids": { "type": "array", "description": "Size-2 array [senderUid, receiverUid]" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"], "description": "Request lifecycle status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp" }
+      },
+      "required": ["senderUid", "senderName", "senderUsername", "receiverUid", "receiverName", "receiverUsername", "participantUids", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Accepted 1-to-1 friendship record keyed by sorted UIDs.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "description": "Sorted size-2 array of participant UIDs" },
+        "userAUid": { "type": "string", "description": "First participant UID" },
+        "userBUid": { "type": "string", "description": "Second participant UID" },
+        "createdByUid": { "type": "string", "description": "UID that finalized acceptance" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Friendship timestamp" }
+      },
+      "required": ["participantUids", "userAUid", "userBUid", "createdByUid", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "1-to-1 direct messaging conversation metadata.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "description": "Sorted size-2 array of participant UIDs" },
+        "userAUid": { "type": "string", "description": "First participant UID" },
+        "userAName": { "type": "string", "description": "First participant display name" },
+        "userBUid": { "type": "string", "description": "Second participant UID" },
+        "userBName": { "type": "string", "description": "Second participant display name" },
+        "lastMessageText": { "type": "string", "description": "Latest message preview" },
+        "lastMessageSenderUid": { "type": "string", "description": "Sender UID of latest message" },
+        "lastMessageAt": { "type": "string", "format": "date-time", "description": "Timestamp of latest message" },
+        "mutedByUids": { "type": "array", "description": "UIDs that muted this conversation" },
+        "archivedBy": { "type": "array", "description": "Optional UIDs that archived this conversation" },
+        "lockedBy": { "type": "array", "description": "Optional UIDs that locked this conversation with biometric or PIN" },
+        "hiddenAt": { "type": "object", "description": "Optional per-UID server timestamp map for temporary deleted chats" },
+        "typingBy": { "type": "object", "description": "Optional per-UID server timestamp map for active typing indicators" },
+        "recordingBy": { "type": "object", "description": "Optional per-UID server timestamp map for active voice recording indicators" },
+        "chatTheme": { "type": "string", "enum": ["default", "love", "friends", "natural", "cute", "midnight"], "description": "Optional per-conversation shared chat wallpaper and bubble theme" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp" }
+      },
+      "required": ["participantUids", "userAUid", "userAName", "userBUid", "userBName", "lastMessageText", "lastMessageSenderUid", "mutedByUids", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time direct message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "description": "Parent conversation ID" },
+        "senderUid": { "type": "string", "description": "Author UID" },
+        "participantUids": { "type": "array", "description": "Denormalized participant UIDs for zero-lookup rule checks" },
+        "text": { "type": "string", "description": "Message text content or media fallback label" },
+        "fontStyle": { "type": "string", "description": "Optional Aa font style key used to render the message" },
+        "messageType": { "type": "string", "enum": ["text", "image", "video", "document", "voice_note", "location"], "description": "Message payload type" },
+        "mediaUrl": { "type": "string", "description": "Optional HTTPS Cloudinary or public media URL" },
+        "mediaName": { "type": "string", "description": "Optional display filename for media attachment" },
+        "mediaMimeType": { "type": "string", "description": "Optional validated MIME type" },
+        "mediaSizeBytes": { "type": "integer", "description": "Optional attachment size in bytes" },
+        "locationLat": { "type": "number", "description": "Optional latitude coordinate for shared location" },
+        "locationLng": { "type": "number", "description": "Optional longitude coordinate for shared location" },
+        "locationLabel": { "type": "string", "description": "Optional reverse-geocoded place or address label" },
+        "isLiveLocation": { "type": "boolean", "description": "Whether this location message is actively sharing live updates" },
+        "liveLocationExpiresAt": { "type": "string", "format": "date-time", "description": "Expiration timestamp for live location sharing" },
+        "replyToMessageId": { "type": "string", "description": "Optional parent message ID being replied to" },
+        "replyPreviewText": { "type": "string", "description": "Optional quoted snippet" },
+        "isDeleted": { "type": "boolean", "description": "Soft-deletion flag" },
+        "isEdited": { "type": "boolean", "description": "Whether message text was edited by the sender" },
+        "readByUids": { "type": "array", "description": "Participant UIDs who confirmed reading" },
+        "deletedFor": { "type": "array", "description": "Optional participant UIDs who deleted or cleared this message for themselves" },
+        "reactions": { "type": "object", "description": "Optional per-UID emoji reaction map" },
+        "savedBy": { "type": "array", "description": "Optional participant UIDs who saved this message in chat" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Message server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp" }
+      },
+      "required": ["conversationId", "senderUid", "participantUids", "text", "messageType", "isDeleted", "readByUids", "createdAt", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Write-only safety report against an abusive user.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "description": "Reporting user UID" },
+        "reportedUid": { "type": "string", "description": "Reported user UID" },
+        "reason": { "type": "string", "description": "Report category" },
+        "details": { "type": "string", "description": "Optional context" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Report timestamp" }
+      },
+      "required": ["reporterUid", "reportedUid", "reason", "details", "createdAt"]
+    },
+    "StudyCurriculum": {
+      "title": "StudyCurriculum",
+      "description": "Seeded live lessons and mock tests for a core StudyVerse category track.",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "type": "string",
+          "enum": ["class_6_12", "up_board", "cbse", "ssc", "railway", "banking"],
+          "description": "Category ID matching document ID"
+        },
+        "title": { "type": "string", "description": "Display title of the study category" },
+        "lessons": { "type": "array", "description": "Bounded list of curriculum lesson maps (id, title, summary, durationMinutes)" },
+        "mockTests": { "type": "array", "description": "Bounded list of mock test maps (id, title, questionCount, durationMinutes, difficulty)" },
+        "seededByUid": { "type": "string", "description": "UID of authenticated user that seeded the track" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["categoryId", "title", "lessons", "mockTests", "seededByUid", "createdAt", "updatedAt"]
+    },
+    "StudyReel": {
+      "title": "StudyReel",
+      "description": "Educational short-form video reel backed by HTTPS Cloudinary or public educational stream URLs.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string", "description": "Creator/seeder Firebase Auth UID" },
+        "creatorName": { "type": "string", "description": "Creator display name" },
+        "title": { "type": "string", "description": "Short educational reel title" },
+        "description": { "type": "string", "description": "Concept summary or caption" },
+        "subjectLabel": { "type": "string", "description": "Subject or exam badge label" },
+        "categoryTab": { "type": "string", "enum": ["FOR_YOU", "EXAM_SHORTS", "QUICK_CONCEPTS"], "description": "Feed tab category" },
+        "videoUrl": { "type": "string", "description": "Public HTTPS MP4/stream URL" },
+        "thumbnailUrl": { "type": "string", "description": "Optional HTTPS thumbnail URL" },
+        "likedByUids": { "type": "array", "description": "UIDs that liked this reel" },
+        "savedByUids": { "type": "array", "description": "UIDs that bookmarked this reel" },
+        "commentCount": { "type": "integer", "description": "Discussion count" },
+        "isCuratedSeed": { "type": "boolean", "description": "Whether the reel was auto-seeded as baseline content" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp" }
+      },
+      "required": ["creatorUid", "creatorName", "title", "description", "subjectLabel", "categoryTab", "videoUrl", "likedByUids", "savedByUids", "commentCount", "isCuratedSeed", "createdAt", "updatedAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "1-to-1 WebRTC audio/video call signaling session using Google STUN and optional TURN.",
+      "type": "object",
+      "properties": {
+        "callerUid": { "type": "string", "description": "Caller Firebase Auth UID" },
+        "callerName": { "type": "string", "description": "Caller display name" },
+        "calleeUid": { "type": "string", "description": "Callee Firebase Auth UID" },
+        "calleeName": { "type": "string", "description": "Callee display name" },
+        "participantUids": { "type": "array", "description": "Sorted size-2 array of participant UIDs" },
+        "conversationId": { "type": "string", "description": "Associated 1-to-1 conversation ID" },
+        "callType": { "type": "string", "enum": ["AUDIO", "VIDEO"], "description": "Audio or video call mode" },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "declined", "ended", "missed"], "description": "Signaling lifecycle state" },
+        "offerSdp": { "type": "string", "description": "Optional SDP offer string" },
+        "offerType": { "type": "string", "description": "SDP offer type" },
+        "answerSdp": { "type": "string", "description": "Optional SDP answer string" },
+        "answerType": { "type": "string", "description": "SDP answer type" },
+        "callerCameraEnabled": { "type": "boolean", "description": "Optional caller camera enabled indicator" },
+        "calleeCameraEnabled": { "type": "boolean", "description": "Optional callee camera enabled indicator" },
+        "callerMuted": { "type": "boolean", "description": "Optional caller microphone muted indicator" },
+        "calleeMuted": { "type": "boolean", "description": "Optional callee microphone muted indicator" },
+        "endedByUid": { "type": "string", "description": "UID of participant who ended or declined" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp" }
+      },
+      "required": ["callerUid", "callerName", "calleeUid", "calleeName", "participantUids", "conversationId", "callType", "status", "createdAt", "updatedAt"]
+    },
+    "IceCandidate": {
+      "title": "IceCandidate",
+      "description": "Trickle ICE candidate exchanged inside a WebRTC call session.",
+      "type": "object",
+      "properties": {
+        "callId": { "type": "string", "description": "Parent call session ID" },
+        "senderUid": { "type": "string", "description": "Candidate sender UID" },
+        "participantUids": { "type": "array", "description": "Denormalized size-2 participant UIDs" },
+        "sdpMid": { "type": "string", "description": "SDP media stream identification tag" },
+        "sdpMLineIndex": { "type": "integer", "description": "Zero-based m-line index" },
+        "candidate": { "type": "string", "description": "ICE candidate attribute string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" }
+      },
+      "required": ["callId", "senderUid", "participantUids", "sdpMid", "sdpMLineIndex", "candidate", "createdAt"]
+    },
+    "AiTutorSession": {
+      "title": "AiTutorSession",
+      "description": "Owner-only persistent AI Tutor conversation session metadata synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of session owner" },
+        "title": { "type": "string", "description": "Auto-generated conversation title (1-120 chars)" },
+        "subject": { "type": "string", "description": "Optional subject focus label (0-60 chars)" },
+        "lastMessagePreview": { "type": "string", "description": "Latest message preview snippet (0-300 chars)" },
+        "messageCount": { "type": "integer", "description": "Total persisted messages in this session (0-2000)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Session creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last activity server timestamp" }
+      },
+      "required": ["ownerUid", "title", "subject", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "AiTutorMessage": {
+      "title": "AiTutorMessage",
+      "description": "Owner-only persisted AI Tutor chat turn inside an AI session.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of session owner" },
+        "sessionId": { "type": "string", "description": "Parent AI Tutor session ID" },
+        "role": { "type": "string", "enum": ["user", "assistant", "error"], "description": "Message author role" },
+        "text": { "type": "string", "description": "Message content (1-20000 chars)" },
+        "subjectTag": { "type": "string", "description": "Optional subject context tag" },
+        "attachmentNames": { "type": "array", "description": "Optional list of attached file/photo display names" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Message creation server timestamp" }
+      },
+      "required": ["ownerUid", "sessionId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/user_directory/{userId}": {
+      "schema": { "$ref": "#/entities/PublicUserDirectory" },
+      "description": "Public searchable learner profiles without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateUserProfile" },
+      "description": "Owner-only private PII, email, and study preferences."
+    },
+    "/users/{userId}/blocks/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUserEntry" },
+      "description": "Owner-only blocked user list."
+    },
+    "/users/{userId}/ai_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AiTutorSession" },
+      "description": "Owner-only cloud-synced AI Tutor chat sessions."
+    },
+    "/users/{userId}/ai_sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiTutorMessage" },
+      "description": "Owner-only cloud-synced AI Tutor conversation messages."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Authenticated peer friend requests."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Accepted friendships between two learners."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "1-to-1 conversation headers."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "1-to-1 real-time messages."
+    },
+    "/user_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Write-only user abuse reports."
+    },
+    "/study_curriculum/{categoryId}": {
+      "schema": { "$ref": "#/entities/StudyCurriculum" },
+      "description": "Authenticated read-only curriculum tracks seeded once per core category."
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "#/entities/StudyReel" },
+      "description": "Authenticated educational short-form video reels feed."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Authenticated 1-to-1 WebRTC SDP offer/answer signaling sessions."
+    },
+    "/calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "Append-only WebRTC trickle ICE candidates scoped to call participants."
+    }
+  }
+}

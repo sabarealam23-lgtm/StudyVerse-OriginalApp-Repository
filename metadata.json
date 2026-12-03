@@ -1,0 +1,6 @@
+{
+  "name": "StudyVerse",
+  "description": "Learn • Connect • Create • Grow. Production-intended Android learning platform foundation with Study categories, AI Tutor interface, Friends, Reels, Camera, and Profile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
