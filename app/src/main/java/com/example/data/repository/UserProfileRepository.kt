@@ -460,7 +460,7 @@ class FirestoreUserProfileRepository(
         val distinct = uids.filter { it.isNotBlank() }.distinct()
         if (distinct.isEmpty()) return flowOf(emptyMap())
         val chunks = distinct.chunked(10)
-        val chunkFlows = chunks.map { chunk ->
+        val chunkFlows: List<Flow>> = chunks.map { chunk ->
             db.collection("user_directory")
                 .whereIn(FieldPath.documentId(), chunk)
                 .snapshots()
