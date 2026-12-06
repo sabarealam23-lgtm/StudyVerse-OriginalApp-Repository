@@ -22,7 +22,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,9 +36,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 interface AuthRepository {
     val serviceStatus: ServiceStatus
@@ -104,7 +104,7 @@ class FirebaseAuthRepository(
     override suspend fun attemptSilentGoogleSignIn(context: Context): AuthResult {
         val current = auth.currentUser
         if (current != null) {
-            userProfileRepository.ensureUserProfile(current)
+            ensureProfileSafely(current)
             return AuthResult.Success(current.toSessionState())
         }
 
@@ -178,10 +178,10 @@ class FirebaseAuthRepository(
             AuthResult.Error("No Google account found on this device. Add a Google account in device settings or try again.")
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Credential Manager error during Google Sign-In", e)
-            AuthResult.Error(e.localizedMessage ?: "Google Sign-In failed.")
+            AuthResult.Error(e.localizedMessage ?: e.message ?: "Google Sign-In failed.")
         } catch (e: Exception) {
             Log.e(TAG, "Firebase signInWithCredential failed", e)
-            AuthResult.Error(e.localizedMessage ?: "Authentication failed.")
+            AuthResult.Error(e.localizedMessage ?: e.message ?: "Authentication failed.")
         }
     }
 
@@ -189,8 +189,17 @@ class FirebaseAuthRepository(
         val authCredential = GoogleAuthProvider.getCredential(idToken, null)
         val authResult = auth.signInWithCredential(authCredential).await()
         val user = checkNotNull(authResult.user) { "Firebase Auth returned null user." }
-        userProfileRepository.ensureUserProfile(user)
+        ensureProfileSafely(user)
+        reloadTicker.value += 1
         return user
+    }
+
+    private suspend fun ensureProfileSafely(user: FirebaseUser) {
+        runCatching {
+            userProfileRepository.ensureUserProfile(user)
+        }.onFailure { e ->
+            Log.w(TAG, "User profile sync skipped/failed after sign-in: ${e.message}", e)
+        }
     }
 
     override suspend fun signInWithEmail(email: String, password: String): AuthResult {
@@ -255,7 +264,7 @@ class FirebaseAuthRepository(
         return try {
             user.reload().await()
             val refreshed = auth.currentUser ?: user
-            userProfileRepository.ensureUserProfile(refreshed)
+            ensureProfileSafely(refreshed)
             reloadTicker.value += 1
             AuthResult.Success(refreshed.toSessionState())
         } catch (e: CancellationException) {
@@ -267,7 +276,10 @@ class FirebaseAuthRepository(
 
     override suspend fun refreshUserProfileSync(): Result<Unit> {
         val user = auth.currentUser ?: return Result.success(Unit)
-        return userProfileRepository.ensureUserProfile(user)
+        return runCatching { userProfileRepository.ensureUserProfile(user) }.fold(
+            onSuccess = { it },
+            onFailure = { Result.failure(it) }
+        )
     }
 
     override suspend fun signOut(context: Context) {
