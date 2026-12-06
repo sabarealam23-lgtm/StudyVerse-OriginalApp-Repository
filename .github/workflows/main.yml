@@ -28,10 +28,11 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          mkdir -p app
+          mkdir -p app ~/.android
           echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey
+          rm -f ~/.android/debug.keystore
+          keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
 
       - name: Build Debug APK
         run: gradle assembleDebug
