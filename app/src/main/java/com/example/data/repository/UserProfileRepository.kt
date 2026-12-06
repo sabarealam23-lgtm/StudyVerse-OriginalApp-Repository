@@ -16,7 +16,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
@@ -110,15 +109,15 @@ interface UserProfileRepository {
         activeFocusCategoryId: String?
     ): Result<Unit>
     suspend fun searchUsers(query: String, excludeUid: String): Result<List<PublicUserDirectory>>
-    suspend fun getPublicProfilesByIds(uids: List<String>): Result<Map<String, PublicUserDirectory>>
-    fun observePublicProfilesByIds(uids: List<String>): Flow<Map<String, PublicUserDirectory>>
+    suspend fun getPublicProfilesByIds(uids: List<String>): Result>
+    fun observePublicProfilesByIds(uids: List<String>): Flow>
     suspend fun updatePresence(uid: String, isOnline: Boolean): Result<Unit>
     suspend fun acknowledgeDeliverySync(uid: String): Result<Unit>
     suspend fun syncFcmToken(uid: String, explicitToken: String? = null): Result<Unit>
     suspend fun updateDateOfBirth(uid: String, dateOfBirth: String): Result<Unit> = Result.success(Unit)
     suspend fun getDateOfBirth(uid: String): Result<String?> = Result.success(null)
     suspend fun updateUserSettingsPreferences(uid: String, preferences: Map<String, Any>): Result<Unit> = Result.success(Unit)
-    suspend fun getUserSettingsPreferences(uid: String): Result<Map<String, Any>> = Result.success(emptyMap())
+    suspend fun getUserSettingsPreferences(uid: String): Result> = Result.success(emptyMap())
     suspend fun recordCurrentDeviceSession(context: Context, uid: String): Result<Unit> = Result.success(Unit)
     fun observeDeviceSessions(context: Context, uid: String): Flow<List<DeviceSessionItem>> = flowOf(emptyList())
     suspend fun revokeDeviceSession(uid: String, deviceId: String): Result<Unit> = Result.success(Unit)
@@ -126,19 +125,25 @@ interface UserProfileRepository {
 
 class FirestoreUserProfileRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    private val appContext: Context? = null
 ) : UserProfileRepository {
 
     init {
-        ensureFirestoreOfflinePersistence(db)
+        runCatching { ensureFirestoreOfflinePersistence(db) }
     }
 
     constructor(context: Context, auth: FirebaseAuth) : this(
         db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
         ),
-        auth = auth
+        auth = auth,
+        appContext = context.applicationContext
     )
+
+    private fun resolveAppContext(): Context? {
+        return appContext ?: runCatching { db.app.applicationContext }.getOrNull()
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -184,7 +189,7 @@ class FirestoreUserProfileRepository(
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
-                directoryRef.set(dirPayload).await()
+                directoryRef.set(dirPayload, SetOptions.merge()).await()
             } else {
                 val showOnline = existingDir.getBoolean("showOnlineStatus") ?: true
                 val updatePayload = buildMap<String, Any> {
@@ -192,7 +197,7 @@ class FirestoreUserProfileRepository(
                     put("lastSeenAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
-                directoryRef.update(updatePayload).await()
+                directoryRef.set(updatePayload, SetOptions.merge()).await()
             }
 
             val existingPrivate = privateRef.get().await()
@@ -208,22 +213,26 @@ class FirestoreUserProfileRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                privateRef.set(privatePayload).await()
+                privateRef.set(privatePayload, SetOptions.merge()).await()
             } else if (existingPrivate.getBoolean("emailVerified") != user.isEmailVerified) {
-                privateRef.update(
+                privateRef.set(
                     mapOf(
                         "emailVerified" to user.isEmailVerified,
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                    ),
+                    SetOptions.merge()
                 ).await()
             }
+
             runCatching { syncFcmToken(uid) }
-            runCatching { recordCurrentDeviceSession(db.app.applicationContext, uid) }
+            resolveAppContext()?.let { ctx ->
+                runCatching { recordCurrentDeviceSession(ctx, uid) }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, directoryRef.path)
+            runCatching { handleFirestoreError(e, OperationType.WRITE, directoryRef.path) }
             Result.failure(e)
         }
     }
@@ -247,7 +256,7 @@ class FirestoreUserProfileRepository(
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
                 if (auth.currentUser?.uid == uid) {
-                    handleFirestoreError(fsErr ?: error, OperationType.GET, docRef.path)
+                    runCatching { handleFirestoreError(fsErr ?: error, OperationType.GET, docRef.path) }
                 }
                 throw error
             }
@@ -272,7 +281,7 @@ class FirestoreUserProfileRepository(
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
                 if (auth.currentUser?.uid == uid) {
-                    handleFirestoreError(fsErr ?: error, OperationType.GET, docRef.path)
+                    runCatching { handleFirestoreError(fsErr ?: error, OperationType.GET, docRef.path) }
                 }
                 throw error
             }
@@ -336,22 +345,23 @@ class FirestoreUserProfileRepository(
                 }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            batch.update(dirRef, dirUpdates)
-            batch.update(
+            batch.set(dirRef, dirUpdates, SetOptions.merge())
+            batch.set(
                 privRef,
                 mapOf(
                     "showOnlineStatus" to showOnlineStatus,
                     "showLastSeen" to showLastSeen,
                     "allowFriendRequests" to allowFriendRequests,
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
+                ),
+                SetOptions.merge()
             )
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, privRef.path)
+            runCatching { handleFirestoreError(e, OperationType.UPDATE, privRef.path) }
             Result.failure(e)
         }
     }
@@ -372,12 +382,12 @@ class FirestoreUserProfileRepository(
                 }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            privRef.update(updates).await()
+            privRef.set(updates, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, privRef.path)
+            runCatching { handleFirestoreError(e, OperationType.UPDATE, privRef.path) }
             Result.failure(e)
         }
     }
@@ -410,14 +420,14 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, path)
+            runCatching { handleFirestoreError(e, OperationType.LIST, path) }
             Result.failure(e)
         }
     }
 
     override suspend fun getPublicProfilesByIds(
         uids: List<String>
-    ): Result<Map<String, PublicUserDirectory>> {
+    ): Result> {
         requireUserId()
         if (uids.isEmpty()) return Result.success(emptyMap())
         val distinct = uids.distinct()
@@ -439,14 +449,14 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, "user_directory")
+            runCatching { handleFirestoreError(e, OperationType.GET, "user_directory") }
             Result.failure(e)
         }
     }
 
     override fun observePublicProfilesByIds(
         uids: List<String>
-    ): Flow<Map<String, PublicUserDirectory>> {
+    ): Flow> {
         val distinct = uids.filter { it.isNotBlank() }.distinct()
         if (distinct.isEmpty()) return flowOf(emptyMap())
         val chunks = distinct.chunked(10)
@@ -497,15 +507,17 @@ class FirestoreUserProfileRepository(
                 }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            docRef.update(updates).await()
+            docRef.set(updates, SetOptions.merge()).await()
             if (isOnline) {
-                runCatching { recordCurrentDeviceSession(db.app.applicationContext, uid) }
+                resolveAppContext()?.let { ctx ->
+                    runCatching { recordCurrentDeviceSession(ctx, uid) }
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            runCatching { handleFirestoreError(e, OperationType.UPDATE, docRef.path) }
             Result.failure(e)
         }
     }
@@ -515,7 +527,7 @@ class FirestoreUserProfileRepository(
         if (callerUid != uid) return Result.success(Unit)
         val docRef = db.collection("user_directory").document(uid)
         return try {
-            docRef.update(mapOf("updatedAt" to FieldValue.serverTimestamp())).await()
+            docRef.set(mapOf("updatedAt" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -546,7 +558,7 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, userDocRef.path)
+            runCatching { handleFirestoreError(e, OperationType.WRITE, userDocRef.path) }
             Result.failure(e)
         }
     }
@@ -571,7 +583,7 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, privRef.path)
+            runCatching { handleFirestoreError(e, OperationType.WRITE, privRef.path) }
             Result.failure(e)
         }
     }
@@ -612,12 +624,12 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, privRef.path)
+            runCatching { handleFirestoreError(e, OperationType.WRITE, privRef.path) }
             Result.failure(e)
         }
     }
 
-    override suspend fun getUserSettingsPreferences(uid: String): Result<Map<String, Any>> {
+    override suspend fun getUserSettingsPreferences(uid: String): Result> {
         val callerUid = auth.currentUser?.uid ?: return Result.success(emptyMap())
         if (callerUid != uid) return Result.success(emptyMap())
         val privRef = db.collection("users").document(uid).collection("private").document("profile")
@@ -645,43 +657,21 @@ class FirestoreUserProfileRepository(
             .document(deviceId)
 
         return try {
-            val existingSnap = runCatching {
-                withTimeoutOrNull(3_000L) { sessionRef.get(Source.SERVER).await() }
-            }.getOrNull() ?: sessionRef.get().await()
-
-            val updatePayload = mapOf(
+            val payload = mapOf(
+                "deviceId" to deviceId,
+                "uid" to uid,
                 "deviceModel" to deviceModel,
                 "osVersion" to osVersion,
                 "isCurrentDevice" to true,
-                "lastActive" to FieldValue.serverTimestamp()
+                "lastActive" to FieldValue.serverTimestamp(),
+                "createdAt" to FieldValue.serverTimestamp()
             )
-            if (existingSnap.exists()) {
-                sessionRef.update(updatePayload).await()
-            } else {
-                val createPayload = mapOf(
-                    "deviceId" to deviceId,
-                    "uid" to uid,
-                    "deviceModel" to deviceModel,
-                    "osVersion" to osVersion,
-                    "isCurrentDevice" to true,
-                    "lastActive" to FieldValue.serverTimestamp(),
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-                try {
-                    sessionRef.set(createPayload).await()
-                } catch (fsErr: FirebaseFirestoreException) {
-                    if (fsErr.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                        sessionRef.update(updatePayload).await()
-                    } else {
-                        throw fsErr
-                    }
-                }
-            }
+            sessionRef.set(payload, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, sessionRef.path)
+            runCatching { handleFirestoreError(e, OperationType.WRITE, sessionRef.path) }
             Result.failure(e)
         }
     }
@@ -722,7 +712,7 @@ class FirestoreUserProfileRepository(
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
                 if (auth.currentUser?.uid == uid) {
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, sessionsRef.path)
+                    runCatching { handleFirestoreError(fsErr ?: error, OperationType.LIST, sessionsRef.path) }
                 }
                 throw error
             }
@@ -748,7 +738,7 @@ class FirestoreUserProfileRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, sessionRef.path)
+            runCatching { handleFirestoreError(e, OperationType.DELETE, sessionRef.path) }
             Result.failure(e)
         }
     }
@@ -764,4 +754,3 @@ fun isUserActuallyOnline(profile: PublicUserDirectory?, nowMs: Long = System.cur
     val lastActive = profile.lastSeenAt?.toDate()?.time ?: return false
     return (nowMs - lastActive) < 60_000L
 }
-
