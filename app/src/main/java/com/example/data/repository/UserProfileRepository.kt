@@ -109,15 +109,15 @@ interface UserProfileRepository {
         activeFocusCategoryId: String?
     ): Result<Unit>
     suspend fun searchUsers(query: String, excludeUid: String): Result<List<PublicUserDirectory>>
-    suspend fun getPublicProfilesByIds(uids: List<String>): Result>
-    fun observePublicProfilesByIds(uids: List<String>): Flow>
+    suspend fun getPublicProfilesByIds(uids: List<String>): Result<Map<String, PublicUserDirectory>>
+    fun observePublicProfilesByIds(uids: List<String>): Flow<Map<String, PublicUserDirectory>>
     suspend fun updatePresence(uid: String, isOnline: Boolean): Result<Unit>
     suspend fun acknowledgeDeliverySync(uid: String): Result<Unit>
     suspend fun syncFcmToken(uid: String, explicitToken: String? = null): Result<Unit>
     suspend fun updateDateOfBirth(uid: String, dateOfBirth: String): Result<Unit> = Result.success(Unit)
     suspend fun getDateOfBirth(uid: String): Result<String?> = Result.success(null)
     suspend fun updateUserSettingsPreferences(uid: String, preferences: Map<String, Any>): Result<Unit> = Result.success(Unit)
-    suspend fun getUserSettingsPreferences(uid: String): Result> = Result.success(emptyMap())
+    suspend fun getUserSettingsPreferences(uid: String): Result<Map<String, Any>> = Result.success(emptyMap())
     suspend fun recordCurrentDeviceSession(context: Context, uid: String): Result<Unit> = Result.success(Unit)
     fun observeDeviceSessions(context: Context, uid: String): Flow<List<DeviceSessionItem>> = flowOf(emptyList())
     suspend fun revokeDeviceSession(uid: String, deviceId: String): Result<Unit> = Result.success(Unit)
@@ -427,7 +427,7 @@ class FirestoreUserProfileRepository(
 
     override suspend fun getPublicProfilesByIds(
         uids: List<String>
-    ): Result> {
+    ): Result<Map<String, PublicUserDirectory>> {
         requireUserId()
         if (uids.isEmpty()) return Result.success(emptyMap())
         val distinct = uids.distinct()
@@ -456,11 +456,11 @@ class FirestoreUserProfileRepository(
 
     override fun observePublicProfilesByIds(
         uids: List<String>
-    ): Flow> {
+    ): Flow<Map<String, PublicUserDirectory>> {
         val distinct = uids.filter { it.isNotBlank() }.distinct()
         if (distinct.isEmpty()) return flowOf(emptyMap())
         val chunks = distinct.chunked(10)
-        val chunkFlows: List<Flow>> = chunks.map { chunk ->
+        val chunkFlows: List<Flow<Map<String, PublicUserDirectory>>> = chunks.map { chunk ->
             db.collection("user_directory")
                 .whereIn(FieldPath.documentId(), chunk)
                 .snapshots()
@@ -473,11 +473,9 @@ class FirestoreUserProfileRepository(
                     }.toMap()
                 }
                 .catch { error ->
-                    val fsErr = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (fsErr == null && error is CancellationException) throw error
-                    emit(emptyMap())
+    if (error is CancellationException) throw error
+    emit(emptyMap())
+}
                 }
         }
         return if (chunkFlows.size == 1) {
@@ -629,7 +627,7 @@ class FirestoreUserProfileRepository(
         }
     }
 
-    override suspend fun getUserSettingsPreferences(uid: String): Result> {
+    override suspend fun getUserSettingsPreferences(uid: String): Result<Map<String, Any>> {
         val callerUid = auth.currentUser?.uid ?: return Result.success(emptyMap())
         if (callerUid != uid) return Result.success(emptyMap())
         val privRef = db.collection("users").document(uid).collection("private").document("profile")
