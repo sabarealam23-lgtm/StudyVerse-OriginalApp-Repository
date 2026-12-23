@@ -454,13 +454,17 @@ class FirestoreUserProfileRepository(
         }
     }
 
-    override fun observePublicProfilesByIds(
-        uids: List<String>
-    ): Flow<Map<String, PublicUserDirectory>> {
-        val distinct = uids.filter { it.isNotBlank() }.distinct()
-        if (distinct.isEmpty()) return flowOf(emptyMap())
-        val chunks = distinct.chunked(10)
-        val chunkFlows: List<Flow<Map<String, PublicUserDirectory>>> = chunks.map { chunk ->
+
+override fun observePublicProfilesByIds(
+    uids: List<String>
+): Flow<Map<String, PublicUserDirectory>> {
+    val distinct = uids.filter { it.isNotBlank() }.distinct()
+    if (distinct.isEmpty()) return flowOf(emptyMap())
+
+    val chunks = distinct.chunked(10)
+
+    val chunkFlows: List<Flow<Map<String, PublicUserDirectory>>> =
+        chunks.map { chunk ->
             db.collection("user_directory")
                 .whereIn(FieldPath.documentId(), chunk)
                 .snapshots()
@@ -473,21 +477,22 @@ class FirestoreUserProfileRepository(
                     }.toMap()
                 }
                 .catch { error ->
-    if (error is CancellationException) throw error
-    emit(emptyMap())
-}
+                    if (error is CancellationException) throw error
+                    emit(emptyMap())
                 }
         }
-        return if (chunkFlows.size == 1) {
-            chunkFlows.first()
-        } else {
-            combine(chunkFlows) { maps ->
-                buildMap {
-                    maps.forEach { putAll(it) }
-                }
+
+    return if (chunkFlows.size == 1) {
+        chunkFlows.first()
+    } else {
+        combine(chunkFlows) { maps ->
+            buildMap {
+                maps.forEach { putAll(it) }
             }
         }
     }
+}
+
 
     override suspend fun updatePresence(uid: String, isOnline: Boolean): Result<Unit> {
         val callerUid = auth.currentUser?.uid ?: return Result.success(Unit)
