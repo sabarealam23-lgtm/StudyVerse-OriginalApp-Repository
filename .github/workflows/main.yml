@@ -1,3 +1,4 @@
+
 name: Build StudyVerse APK
 
 on:
@@ -24,15 +25,38 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Setup Firebase & Generate Debug Keystore
+      - name: Setup Firebase & Restore Debug Keystore
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
+          set -euo pipefail
+
           mkdir -p app
-          echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          rm -f debug.keystore
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey
+
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret missing"
+            exit 1
+          fi
+
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "ERROR: DEBUG_KEYSTORE_BASE64 secret missing"
+            exit 1
+          fi
+
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > debug.keystore
+
+          if [ ! -s debug.keystore ]; then
+            echo "ERROR: Debug keystore restore failed"
+            exit 1
+          fi
+
+          echo "Debug keystore restored successfully."
+
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
       - name: Build Debug APK
         run: gradle assembleDebug
@@ -40,16 +64,18 @@ jobs:
       - name: Verify APK Signing SHA-1
         shell: bash
         run: |
+          set -euo pipefail
+
           APK="app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
 
           if [ ! -f "$APK" ]; then
-            echo "APK not found"
+            echo "ERROR: APK not found"
             exit 1
           fi
 
           if [ -z "$APKSIGNER" ]; then
-            echo "apksigner not found"
+            echo "ERROR: apksigner not found"
             exit 1
           fi
 
@@ -60,3 +86,4 @@ jobs:
         with:
           name: StudyVerse-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
